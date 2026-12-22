@@ -33,6 +33,8 @@ let sourceKind = null;
 
 function familyOf(kind) { return kind === "hwpx" ? "hwp" : kind; }
 function sourceName(format) { return format === "hwp" && sourceKind === "hwpx" ? "HWPX" : format.toUpperCase(); }
+// 파일을 고르기 전 안내 문구는 HWP 탭이 받는 두 형식을 모두 밝힌다. 작은 아이콘 라벨은 sourceName을 쓴다.
+function sourceTitle(format) { return format === "hwp" && !sourceKind ? "HWP·HWPX" : sourceName(format); }
 
 function mode() { return selectedOutput === "pdf" ? "hwp_pdf" : selectedModes[selectedFormat]; }
 
@@ -105,7 +107,7 @@ function applyFormat(format) {
   $("target-format").className = `format-label ${outputPdf ? "pdf-label" : "word-label"}`;
   $("target-description").textContent = outputPdf ? "PDF 문서" : "편집 가능한 Word";
   $("convert-label").textContent = outputPdf ? "PDF로 변환하기" : "Word로 변환하기";
-  $("drop-title").textContent = `${name} 파일을 여기에 놓으세요`;
+  $("drop-title").textContent = `${sourceTitle(format)} 파일을 여기에 놓으세요`;
   $("upload-limit").textContent = format === "hwp" ? "HWP 5 · HWPX · 최대 30 MiB · 실험 기능" : "PDF · 최대 30 MiB · 100페이지";
   $("mode-title").textContent = format === "hwp" ? "편집용 초안 변환" : "균형 있게 변환";
   $("mode-description").textContent = format === "hwp" ? "텍스트와 표를 편집할 수 있어요. 원본 배치 보존은 아직 미완성이에요." : "문단과 표의 구조, 원본 배치를 함께 고려해요.";
@@ -142,7 +144,7 @@ function updateEngineNotice() {
   $("engine-notice").textContent = !engineReady
     ? `${name} 변환 엔진을 사용할 수 없습니다. 서버 설치 상태를 확인해 주세요.`
     : !file
-    ? `${name} 파일을 먼저 선택해 주세요.`
+    ? `${sourceTitle(selectedFormat)} 파일을 먼저 선택해 주세요.`
     : needsReference
     ? "이 HWP에 등록된 기준 PDF가 있는지 확인하고 있어요."
     : `${name} 파일을 확인했어요. 변환을 시작해 보세요.`;
