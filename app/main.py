@@ -49,7 +49,12 @@ class LeasedDownloadResponse(StreamingResponse):
                 await super().__call__(scope, receive, send)
         finally:
             self.stream.close()
-            self.service.leases[self.key] -= 1
+            remaining = self.service.leases.get(self.key, 1) - 1
+            if remaining > 0:
+                self.service.leases[self.key] = remaining
+            else:
+                # 끝난 다운로드의 lease 항목을 남기지 않는다(작업 수만큼 계속 늘어나지 않게).
+                self.service.leases.pop(self.key, None)
             await self.service.cleanup()
 
 
@@ -65,7 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await service.close()
 
-    app = FastAPI(title="문서잇 PDF·HWP → Word·PDF", version=APP_VERSION, lifespan=lifespan,
+    app = FastAPI(title="문서잇 PDF·HWP·HWPX → Word·PDF", version=APP_VERSION, lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.jobs = service
     app.state.settings = settings
@@ -109,8 +114,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/v1/capabilities")
     async def capabilities():
+        hwp = HwpCliEngine().probe() | {"ocr": False}
         return {"formats": {"pdf": Pdf2DocxEngine().probe() | {"ocr": False},
-                            "hwp": HwpCliEngine().probe() | {"ocr": False}},
+                            "hwp": hwp, "hwpx": hwp | {"scope": "hwpx_via_hwp5_ir"}},
                 "hwp_pdf": HwpPdfEngine().probe(),
                 "limits": {"max_upload_bytes": settings.max_upload_bytes,
                            "max_pages": settings.max_pages, "ttl_seconds": settings.ttl_seconds},
@@ -140,7 +146,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with request.form(max_files=1, max_fields=0, max_part_size=1024) as form:
             files = form.getlist("file")
             if len(files) != 1 or not isinstance(files[0], UploadFile) or set(form) != {"file"}:
-                raise DomainError("INVALID_REQUEST", "HWP 파일 한 개만 선택하세요.")
+                raise DomainError("INVALID_REQUEST", "HWP 또는 HWPX 파일 한 개만 선택하세요.")
             result = await service.create(files[0], "hwp_pdf", "off", output_format="pdf")
             return JSONResponse(result, 202, headers={"Location": result["links"]["self"]})
 
@@ -159,7 +165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with request.form(max_files=1, max_fields=2, max_part_size=1024) as form:
             files = form.getlist("file")
             if len(files) != 1 or not isinstance(files[0], UploadFile):
-                raise DomainError("INVALID_REQUEST", "PDF 또는 HWP 파일을 한 개 선택하세요.")
+                raise DomainError("INVALID_REQUEST", "PDF, HWP 또는 HWPX 파일을 한 개 선택하세요.")
             if set(form.keys()) - {"file", "mode", "ocr"} or len(form.getlist("mode")) > 1 or len(form.getlist("ocr")) > 1:
                 raise DomainError("INVALID_OPTIONS", "지원하지 않는 요청 필드입니다.")
             result = await service.create(files[0], str(form.get("mode", "balanced")), str(form.get("ocr", "off")))
@@ -180,7 +186,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         job = service.get(str(job_id))
         if job["state"] != "succeeded":
             raise DomainError("RESULT_NOT_READY", "아직 품질 보고서가 준비되지 않았습니다.", 409)
-        return json.loads((service.space(str(job_id)).path / "output/quality.json").read_text())
+        try:
+            return json.loads((service.space(str(job_id)).path / "output/quality.json").read_text())
+        except (OSError, ValueError) as exc:
+            raise DomainError("RESULT_MISSING", "품질 보고서를 찾지 못했습니다.", 410) from exc
 
     @app.get("/api/v1/jobs/{job_id}/download")
     async def download(job_id: UUID):

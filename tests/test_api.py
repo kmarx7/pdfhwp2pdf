@@ -163,6 +163,21 @@ def test_download_disconnect_releases_lease_and_file(tmp_path):
         with pytest.raises(ClientDisconnect):
             await response({"type": "http", "asgi": {"spec_version": "2.4"}}, receive, send)
         assert stream.closed
-        assert service.leases["test"] == 0
+        assert service.leases.get("test", 0) == 0 and "test" not in service.leases
 
     asyncio.run(scenario())
+
+
+def test_missing_quality_report_returns_result_missing_not_500(client, samples):
+    job = wait_job(client, submit(client, samples["text"]).json()["job_id"])
+    assert job["state"] == "succeeded", job
+    (client.app.state.jobs.space(job["job_id"]).path / "output/quality.json").unlink()
+    response = client.get(job["links"]["quality"])
+    assert response.status_code == 410
+    assert response.json()["error"]["code"] == "RESULT_MISSING"
+
+
+def test_capabilities_list_hwpx(client):
+    formats = client.get("/api/v1/capabilities").json()["formats"]
+    assert set(formats) == {"pdf", "hwp", "hwpx"}
+    assert formats["hwpx"]["engine_id"] == formats["hwp"]["engine_id"]

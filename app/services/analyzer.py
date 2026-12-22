@@ -4,6 +4,7 @@ import pymupdf
 
 from app.domain.errors import DomainError
 from app.domain.models import DocumentAnalysis
+from app.services.hwpx_container import ZIP_MAGIC, is_hwpx
 
 
 class FileTypeDetector:
@@ -12,8 +13,14 @@ class FileTypeDetector:
             header = stream.read(1024)
         if header.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") or header.startswith(b"HWP Document File V3"):
             return "hwp"
+        if header.startswith(ZIP_MAGIC):
+            if is_hwpx(source):
+                return "hwpx"
+            raise DomainError("INVALID_DOCUMENT", "ZIP 형식이지만 HWPX 문서가 아닙니다.", 400,
+                              suggestion="PDF, HWP, HWPX 파일만 변환할 수 있습니다.")
         if not header.startswith(b"%PDF-"):
-            raise DomainError("INVALID_DOCUMENT", "PDF 파일의 헤더를 확인할 수 없습니다.", 400)
+            raise DomainError("INVALID_DOCUMENT", "PDF·HWP·HWPX 문서 형식을 확인할 수 없습니다.", 400,
+                              suggestion="파일이 손상되지 않았는지, 확장자가 실제 형식과 맞는지 확인하세요.")
         return "pdf"
 
 

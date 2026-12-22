@@ -12,6 +12,7 @@ from app.domain.models import DocumentAnalysis
 from app.engines.hwp.cli import HwpCli
 from app.services.hwp_page_numbers import parse_page_number, unsupported_page_number
 from app.postprocess.hwp_fills import resolve_fill
+from app.services.hwpx_container import ZIP_MAGIC, guard_hwpx_container, unread_border_types
 
 OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 MAX_STREAM = 20 * 1024 * 1024
@@ -26,6 +27,7 @@ FEATURE_LABELS = {
     "opaque_section_record": "해석되지 않은 구역 속성",
     "unreferenced_control": "연결되지 않은 문서 개체",
     "unresolved_control": "참조를 확인할 수 없는 문서 개체",
+    "%hlk": "하이퍼링크", "%clk": "누름틀", "%unk": "알 수 없는 필드", "comp": "글자 겹치기",
 }
 # 정확히 보존하지 못하지만 사용자가 경고와 함께 근사 변환을 선택한 컨트롤(2026-11-21).
 APPROXIMATED_CONTROLS = {
@@ -130,20 +132,45 @@ def guard_hwp_container(source: Path) -> None:
         raise DomainError("INVALID_DOCUMENT", "HWP 문서 구조를 읽지 못했습니다.", 400) from exc
 
 
+def guard_hwp_family(source: Path) -> str:
+    """HWP 5(OLE) 또는 HWPX(ZIP) 컨테이너를 검사하고 원본 형식을 돌려준다."""
+    try:
+        with source.open("rb") as stream:
+            magic = stream.read(4)
+    except OSError as exc:
+        raise DomainError("INVALID_DOCUMENT", "HWP 문서를 읽지 못했습니다.", 400) from exc
+    if magic == ZIP_MAGIC:
+        guard_hwpx_container(source)
+        return "hwpx"
+    guard_hwp_container(source)
+    return "hwp"
+
+
 class HwpAnalyzer:
     def analyze(self, source: Path, workspace: Path, emit=None) -> DocumentAnalysis:
-        guard_hwp_container(source)
+        source_format = guard_hwp_family(source)
         intermediate = workspace / "source-model.json"
         HwpCli(emit=emit).run(["convert", str(source), "-o", str(intermediate), "--to", "json", "--embed-bin"], workspace)
         if not intermediate.is_file() or intermediate.stat().st_size > MAX_IR:
             raise DomainError("RESOURCE_LIMIT", "HWP 분석 결과가 처리 크기 제한을 초과했습니다.")
         try:
             model = json.loads(intermediate.read_text())
-            return self.inspect_model(model)
+            analysis = self.inspect_model(model)
         except DomainError:
             raise
         except (ValueError, TypeError, KeyError, IndexError) as exc:
             raise DomainError("INVALID_DOCUMENT", "HWP 분석 결과의 구조가 올바르지 않습니다.", 400) from exc
+        # analysis.format은 같은 IR을 쓰는 HWP 계열("hwp")이다. 원본 컨테이너는 따로 기록한다.
+        analysis.engine_data["source_format"] = source_format
+        if source_format == "hwpx":
+            used = {cell["border_fill"] for table in analysis.engine_data["tables"] for cell in table["cells"]}
+            if lost := unread_border_types(source, used):
+                raise DomainError("UNSUPPORTED_FEATURE", "이 표 테두리 선 종류(물결선·입체선 등)는 HWPX에서 보존할 수 없어 변환을 중단했습니다.",
+                                  details={"features": [f"border_line_type_{name.lower()}" for name in lost],
+                                           "feature_labels": ["표 테두리 선 종류"]},
+                                  suggestion="감지된 미지원 요소: 표 테두리 선 종류. 실선으로 바꿔 변환하지 않습니다. 원본에서 해당 테두리를 실선·파선·점선 등으로 바꾸면 변환할 수 있습니다.")
+            analysis.warnings.insert(0, "HWPX는 HWP 5와 같은 변환 경로를 사용합니다. 한컴오피스에서 만든 실제 HWPX의 Word 화면 품질은 아직 미검증입니다.")
+        return analysis
 
     def inspect_model(self, model: dict) -> DocumentAnalysis:
         texts, tables, pictures, unsupported, sizes = [], [], [], set(), []

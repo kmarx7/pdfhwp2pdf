@@ -157,3 +157,8 @@ node --check app/frontend/static/app.js
 | feat/upload-convert-actions | b551cac | 업로드·변환 버튼 인접 배치와 새 파일 업로드 |
 
 후속 브랜치는 앞선 구현 위에서 이어졌으며 최신 브랜치에 위 기능들이 함께 포함되어 있다. 기능 커밋과 이번 문서 기록 커밋은 구분한다. 이 기록은 현재 브랜치에 문서 변경으로 커밋·푸시한다. main 병합이나 배포가 완료됐다는 의미는 아니다.
+
+
+## 2026-12-22 HWPX 지원과 버그 수정 (v0.6.0, `feat/hwpx-support`)
+
+사용자 요청으로 HWPX 입력을 HWP와 같은 경로로 연결하고 전체 코드 버그를 수정했다. 상세 원인·검사·실문서 48개 결과·한계는 [HWPX_REPORT.md](HWPX_REPORT.md)를 따른다. 앞 절의 'HWPX 미구현' 기록은 이전 단계 이력이다.

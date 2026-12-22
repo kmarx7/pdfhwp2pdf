@@ -23,6 +23,8 @@ from app.services.filenames import make_download_filename, job_download_filename
 
 TERMINAL = {"succeeded", "failed", "cancelled", "expired"}
 STAGES = {"analyzing", "converting", "postprocessing", "validating"}
+# HWP 5와 HWPX는 같은 hwp-cli IR·후처리·검증 경로를 쓴다.
+HWP_FAMILY = {"hwp", "hwpx"}
 
 
 def timestamp(value: float | None) -> str | None:
@@ -154,8 +156,8 @@ class JobService:
             raise DomainError("INVALID_OPTIONS", "지원하지 않는 변환 모드이거나 OCR 요청입니다.")
         # 원본 경로는 보관하지 않는다. 정리한 표시 이름만 작업 수명 동안 유지한다.
         extension = Path(upload.filename or "").suffix.lower()
-        if extension not in {".pdf", ".hwp"}:
-            raise DomainError("UNSUPPORTED_FORMAT", "현재 PDF와 HWP 5 파일을 지원합니다.", 415)
+        if extension not in {".pdf", ".hwp", ".hwpx"}:
+            raise DomainError("UNSUPPORTED_FORMAT", "현재 PDF, HWP 5, HWPX 파일을 지원합니다.", 415)
         if self.queue.full():
             raise DomainError("QUEUE_FULL", "변환 대기열이 가득 찼습니다.", 429)
         if directory_bytes(self.root) >= self.settings.max_workspace_bytes:
@@ -180,15 +182,15 @@ class JobService:
                 raise DomainError("FORMAT_MISMATCH", "파일 확장자와 실제 문서 형식이 다릅니다.", 400)
             target.chmod(0o400)
             if mode == "hwp_pdf":
-                if detected != "hwp":
-                    raise DomainError("INVALID_OPTIONS", "HWP → PDF는 HWP 파일만 입력할 수 있습니다.")
+                if detected not in HWP_FAMILY:
+                    raise DomainError("INVALID_OPTIONS", "HWP → PDF는 HWP·HWPX 파일만 입력할 수 있습니다.")
                 atomic_json(space.path / "work/pdf-options.json", {"font_dirs": [str(path) for path in self.settings.native_font_dirs]})
-            if reference is not None and (mode != "native_embedded" or detected != "hwp"):
+            if reference is not None and (mode != "native_embedded" or detected not in HWP_FAMILY):
                 raise DomainError("INVALID_OPTIONS", "기준 PDF는 HWP의 native-embedded 변환에서만 사용합니다.")
             if mode == "native_embedded":
                 if not any(folder.is_dir() for folder in self.settings.native_font_dirs):
                     raise DomainError("FONT_NOT_FOUND", "서버에 글꼴 포함 변환에 사용할 로컬 글꼴 폴더가 없습니다.")
-                if detected == "hwp":
+                if detected in HWP_FAMILY:
                     reference_path = space.path / "input/reference.pdf"
                     if reference is not None:
                         reference_size = 0

@@ -28,6 +28,11 @@ let referenceCached = false;
 let referenceChecking = false;
 // 기준 PDF가 없어 화면에 알리고 편집용 초안을 고른 상태. 사용자가 직접 모드를 고르면 해제한다.
 let autoDraft = false;
+// 선택한 원본 컨테이너(pdf·hwp·hwpx). HWPX는 HWP와 같은 변환 경로(selectedFormat "hwp")를 쓴다.
+let sourceKind = null;
+
+function familyOf(kind) { return kind === "hwpx" ? "hwp" : kind; }
+function sourceName(format) { return format === "hwp" && sourceKind === "hwpx" ? "HWPX" : format.toUpperCase(); }
 
 function mode() { return selectedOutput === "pdf" ? "hwp_pdf" : selectedModes[selectedFormat]; }
 
@@ -79,7 +84,7 @@ function useDraftForMissingReference(reason) {
 }
 
 function documentLabel(format) {
-  return format === "hwp" ? "HWP 한글 문서" : "PDF 문서";
+  return format === "hwpx" ? "HWPX 한글 문서" : format === "hwp" ? "HWP 한글 문서" : "PDF 문서";
 }
 
 function applyFormat(format) {
@@ -87,7 +92,7 @@ function applyFormat(format) {
   const outputPdf = selectedOutput === "pdf";
   engineReady = Boolean(formats[format] && formats[format].availability !== "unavailable" && (mode() !== "native_embedded" || nativeAvailable));
   if (outputPdf) engineReady = format === "hwp" && pdfOutputAvailable;
-  const name = format.toUpperCase();
+  const name = sourceName(format);
   $("pdf-format").setAttribute("aria-pressed", String(format === "pdf"));
   $("hwp-format").setAttribute("aria-pressed", String(format === "hwp" && !outputPdf));
   $("hwp-pdf-format").setAttribute("aria-pressed", String(format === "hwp" && outputPdf));
@@ -101,7 +106,7 @@ function applyFormat(format) {
   $("target-description").textContent = outputPdf ? "PDF 문서" : "편집 가능한 Word";
   $("convert-label").textContent = outputPdf ? "PDF로 변환하기" : "Word로 변환하기";
   $("drop-title").textContent = `${name} 파일을 여기에 놓으세요`;
-  $("upload-limit").textContent = format === "hwp" ? "HWP 5 · 최대 30 MiB · 실험 기능" : "PDF · 최대 30 MiB · 100페이지";
+  $("upload-limit").textContent = format === "hwp" ? "HWP 5 · HWPX · 최대 30 MiB · 실험 기능" : "PDF · 최대 30 MiB · 100페이지";
   $("mode-title").textContent = format === "hwp" ? "편집용 초안 변환" : "균형 있게 변환";
   $("mode-description").textContent = format === "hwp" ? "텍스트와 표를 편집할 수 있어요. 원본 배치 보존은 아직 미완성이에요." : "문단과 표의 구조, 원본 배치를 함께 고려해요.";
   $("mode-heading").hidden = outputPdf;
@@ -111,11 +116,11 @@ function applyFormat(format) {
   $("native-mode").checked = mode() === "native_embedded";
   $("balanced-mode").checked = mode() === "balanced";
   const notes = outputPdf
-    ? ["HWP 5 파일을 PDF로 바로 변환해요. 기준 PDF 첨부는 필요 없어요.", "한글 뷰어 출력과 다른 엔진을 사용해 글꼴·표·쪽 나눔이 달라질 수 있어요.", "본문 문자 포함률과 이미지 존재를 검사하고 누락을 감지하면 실패해요.", "암호·배포용 문서, HWPX 및 기존 미지원 요소는 지원하지 않아요."]
+    ? ["HWP 5·HWPX 파일을 PDF로 바로 변환해요. 기준 PDF 첨부는 필요 없어요.", "한글 뷰어 출력과 다른 엔진을 사용해 글꼴·표·쪽 나눔이 달라질 수 있어요.", "본문 문자 포함률과 이미지 존재를 검사하고 누락을 감지하면 실패해요.", "암호·배포용 문서와 기존 미지원 요소는 지원하지 않아요."]
     : mode() === "native_embedded"
     ? ["native-embedded와 같은 PDF 기준 변환·글꼴 포함 경로예요.", "HWP는 같은 문서의 전체 출력 PDF가 필요해요. 등록되어 있으면 자동으로 사용해요.", "원본 HWP와 기준 PDF의 본문을 대조하고, 기준 PDF 전체 페이지를 변환해요.", "글꼴 포함으로 파일이 커질 수 있고 Word 페이지 수는 달라질 수 있어요."]
     : format === "hwp"
-    ? ["HWP 직접 변환은 편집용 초안을 만들어요. 원본 레이아웃 보존은 아직 미완성이에요.", "글꼴·줄바꿈·페이지 수가 크게 달라질 수 있어요.", "기본 쪽 번호를 지원해요. Word에서 필드를 업데이트해 주세요.", "암호·배포용 문서와 HWPX는 지원하지 않아요.", "머리말·수식·도형 등 미지원 요소가 있으면 중단해요."]
+    ? ["HWP 직접 변환은 편집용 초안을 만들어요. 원본 레이아웃 보존은 아직 미완성이에요.", "글꼴·줄바꿈·페이지 수가 크게 달라질 수 있어요.", "기본 쪽 번호를 지원해요. Word에서 필드를 업데이트해 주세요.", "암호·배포용 문서는 지원하지 않아요. HWPX는 HWP와 같은 방식으로 변환해요.", "머리말·수식·도형 등 미지원 요소가 있으면 중단해요."]
     : ["텍스트 기반 PDF를 지원해요.", "스캔 PDF와 암호화된 PDF는 지원하지 않아요.", "복잡한 표와 다단 편집은 결과 확인이 필요해요."];
   $("conversion-notes").replaceChildren(...notes.map((text) => {
     const li = document.createElement("li"); li.textContent = text; return li;
@@ -125,7 +130,7 @@ function applyFormat(format) {
 
 // 변환 버튼과 같은 조건으로 안내를 계산해, 버튼이 꺼져 있는데 "변환을 시작해 보세요"라고 말하지 않게 한다.
 function updateEngineNotice() {
-  const name = selectedFormat.toUpperCase();
+  const name = sourceName(selectedFormat);
   const needsReference = Boolean(file) && engineReady && !referenceReady();
   const blocked = needsReference && !referenceChecking && !busy && currentJob?.state !== "succeeded";
   const draftChosen = autoDraft && Boolean(file) && engineReady && selectedFormat === "hwp" && mode() === "balanced" && !busy && !currentJob;
@@ -230,26 +235,28 @@ function clearStatus() {
 async function selectFile(selected) {
   if (busy || !selected) return;
   const extension = selected.name.toLowerCase().split(".").pop();
-  if (!["pdf", "hwp"].includes(extension)) {
-    showError({ message: "PDF 또는 HWP 파일을 선택해 주세요.", info: { code: "UNSUPPORTED_FORMAT", suggestion: "현재 PDF와 HWP 5 형식을 지원합니다. HWPX는 아직 지원하지 않습니다." } });
+  if (!["pdf", "hwp", "hwpx"].includes(extension)) {
+    showError({ message: "PDF, HWP 또는 HWPX 파일을 선택해 주세요.", info: { code: "UNSUPPORTED_FORMAT", suggestion: "현재 PDF, HWP 5, HWPX 형식을 지원합니다." } });
     return;
   }
   if (!selected.size || selected.size > 30 * 1024 * 1024) {
-    showError({ message: "파일 크기를 확인해 주세요.", info: { code: "FILE_SIZE_INVALID", suggestion: "비어 있지 않은 30 MiB 이하 PDF 또는 HWP를 선택하세요." } });
+    showError({ message: "파일 크기를 확인해 주세요.", info: { code: "FILE_SIZE_INVALID", suggestion: "비어 있지 않은 30 MiB 이하 PDF, HWP 또는 HWPX를 선택하세요." } });
     return;
   }
   await discardJob();
   file = selected;
-  if (extension === "pdf") selectedOutput = "docx";
-  // 이전 직접 초안 작업을 복원했더라도 새 HWP는 선호 경로로 시작한다.
-  if (extension === "hwp") selectedModes.hwp = "native_embedded";
+  sourceKind = extension;
+  const family = familyOf(extension);
+  if (family === "pdf") selectedOutput = "docx";
+  // 이전 직접 초안 작업을 복원했더라도 새 HWP·HWPX는 선호 경로로 시작한다.
+  if (family === "hwp") selectedModes.hwp = "native_embedded";
   autoDraft = false;
   referenceFile = null;
   referenceCached = false;
   $("reference-input").value = "";
   $("reference-name").textContent = "";
   $("reference-remove").hidden = true;
-  applyFormat(extension);
+  applyFormat(family);
   clearStatus();
   $("drop-zone").hidden = true;
   $("selected-file").hidden = false;
@@ -278,6 +285,7 @@ async function reset() {
   selectedModes.hwp = "native_embedded";
   autoDraft = false;
   file = null;
+  sourceKind = null;
   referenceFile = null;
   referenceCached = false;
   $("reference-input").value = "";
@@ -299,16 +307,18 @@ async function poll(id, token) {
     if (token !== generation || id !== jobId) return;
     currentJob = job;
     selectedOutput = job.output_format || "docx";
-    if (selectedOutput !== "pdf") selectedModes[job.format] = job.mode;
-    applyFormat(job.format);
-    $("file-meta").textContent = `${documentLabel(job.format)} · ${fileSize(job.size_bytes)}${job.progress.total_pages ? ` · ${selectedOutput === "pdf" ? "출력 PDF " : job.mode === "native_embedded" && job.format === "hwp" ? "기준 PDF " : ""}${job.progress.total_pages}쪽` : job.format === "hwp" ? " · 페이지 수는 측정하지 않음" : ""}`;
+    const family = familyOf(job.format);
+    sourceKind = job.format;
+    if (selectedOutput !== "pdf") selectedModes[family] = job.mode;
+    applyFormat(family);
+    $("file-meta").textContent = `${documentLabel(job.format)} · ${fileSize(job.size_bytes)}${job.progress.total_pages ? ` · ${selectedOutput === "pdf" ? "출력 PDF " : job.mode === "native_embedded" && family === "hwp" ? "기준 PDF " : ""}${job.progress.total_pages}쪽` : family === "hwp" ? " · 페이지 수는 측정하지 않음" : ""}`;
     $("error-detail").hidden = true;
     if (job.state === "succeeded") {
       const outputPdf = selectedOutput === "pdf";
       setBusy(false);
       $("convert-button").disabled = true;
-      showStatus(outputPdf ? "PDF 문서가 준비되었어요" : job.mode === "native_embedded" ? "글꼴 포함 Word 문서가 준비되었어요" : job.format === "hwp" ? "편집용 Word 초안이 준비되었어요" : "Word 문서가 준비되었어요",
-        outputPdf ? "HWP를 PDF로 변환하고 본문 문자와 이미지 존재를 검사했습니다. 중요한 내용과 원본 배치를 확인해 주세요." : job.mode === "native_embedded" ? "native-embedded 경로로 기준 PDF의 전체 페이지를 변환하고 본문·표 구조를 검사했습니다." : job.format === "hwp" ? "텍스트·표 구조를 검사했습니다. 원본 글꼴·줄바꿈·페이지 배치 보존은 아직 미완성입니다." : "편집 가능한 텍스트와 기본 구조 검사를 통과했습니다.", "success");
+      showStatus(outputPdf ? "PDF 문서가 준비되었어요" : job.mode === "native_embedded" ? "글꼴 포함 Word 문서가 준비되었어요" : family === "hwp" ? "편집용 Word 초안이 준비되었어요" : "Word 문서가 준비되었어요",
+        outputPdf ? `${sourceName(family)}를 PDF로 변환하고 본문 문자와 이미지 존재를 검사했습니다. 중요한 내용과 원본 배치를 확인해 주세요.` : job.mode === "native_embedded" ? "native-embedded 경로로 기준 PDF의 전체 페이지를 변환하고 본문·표 구조를 검사했습니다." : family === "hwp" ? "텍스트·표 구조를 검사했습니다. 원본 글꼴·줄바꿈·페이지 배치 보존은 아직 미완성입니다." : "편집 가능한 텍스트와 기본 구조 검사를 통과했습니다.", "success");
       $("download-button").href = job.links.download;
       $("download-button").download = job.download_filename;
       $("download-label").textContent = outputPdf ? "PDF 파일 다운로드" : "Word 파일 다운로드";
