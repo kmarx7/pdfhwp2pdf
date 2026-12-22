@@ -20,7 +20,7 @@ from app.engines.hwp.hwp_cli_engine import HwpCliEngine
 from app.engines.hwp.hwp_pdf_engine import HwpPdfEngine
 from app.services.job_service import JobService, output_name
 from app.services.filenames import content_disposition, job_download_filename
-from app.services.desktop import can_open_downloads, open_downloads_folder
+from app.services.desktop import can_open_downloads, open_downloads_folder, open_saved, save_to_downloads, saved_result
 
 FRONTEND = Path(__file__).parent / "frontend"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -190,6 +190,63 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return json.loads((service.space(str(job_id)).path / "output/quality.json").read_text())
         except (OSError, ValueError) as exc:
             raise DomainError("RESULT_MISSING", "품질 보고서를 찾지 못했습니다.", 410) from exc
+
+    save_lock = asyncio.Lock()
+
+    async def empty_body(request: Request) -> None:
+        check_csrf(request)
+        if await request.body():
+            raise DomainError("INVALID_REQUEST", "이 요청에는 경로나 다른 옵션을 지정할 수 없습니다.", 400)
+
+    @app.post("/api/v1/jobs/{job_id}/save")
+    async def save_result(job_id: UUID, request: Request):
+        """결과를 다운로드 폴더에 저장한다. 같은 작업은 한 번만 저장하고 이후에는 그 파일을 알려 준다."""
+        await empty_body(request)
+        key = str(job_id)
+        async with save_lock:
+            job = service.get(key)
+            if job["state"] != "succeeded":
+                raise DomainError("RESULT_NOT_READY", "저장할 수 있는 변환 결과가 없습니다.", 409)
+            if job.get("saved_path"):
+                try:
+                    path = await asyncio.to_thread(saved_result, job["saved_path"], job.get("output_sha256"))
+                    return {"saved": True, "filename": path.name, "created": False}
+                except DomainError:
+                    pass  # 옮기거나 지운 경우 새로 저장한다.
+            source = service.space(key).path / "output" / output_name(job)
+            # 복사 중 만료 정리가 결과를 지우지 않게 lease를 잡는다.
+            service.leases[key] = service.leases.get(key, 0) + 1
+            try:
+                path = await asyncio.to_thread(save_to_downloads, source, job_download_filename(job), job.get("output_sha256"))
+            except FileNotFoundError as exc:
+                raise DomainError("RESULT_MISSING", "결과 파일을 찾지 못했습니다.", 410) from exc
+            finally:
+                remaining = service.leases.get(key, 1) - 1
+                if remaining > 0:
+                    service.leases[key] = remaining
+                else:
+                    service.leases.pop(key, None)
+            job["saved_path"] = str(path)
+            service.persist(job)
+            return {"saved": True, "filename": path.name, "created": True}
+
+    async def saved_path_of(job_id: UUID) -> Path:
+        job = service.get(str(job_id))
+        if job["state"] != "succeeded":
+            raise DomainError("RESULT_NOT_READY", "열 수 있는 변환 결과가 없습니다.", 409)
+        return await asyncio.to_thread(saved_result, job.get("saved_path"), job.get("output_sha256"))
+
+    @app.post("/api/v1/jobs/{job_id}/open-file")
+    async def open_file(job_id: UUID, request: Request):
+        await empty_body(request)
+        await asyncio.to_thread(open_saved, await saved_path_of(job_id), False)
+        return {"status": "opened"}
+
+    @app.post("/api/v1/jobs/{job_id}/show-in-folder")
+    async def show_in_folder(job_id: UUID, request: Request):
+        await empty_body(request)
+        await asyncio.to_thread(open_saved, await saved_path_of(job_id), True)
+        return {"status": "opened"}
 
     @app.get("/api/v1/jobs/{job_id}/download")
     async def download(job_id: UUID):
