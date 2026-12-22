@@ -11,7 +11,11 @@ from app.domain.errors import DomainError
 from app.domain.models import DocumentAnalysis
 from app.postprocess.hwp_fills import colorref, resolve_fill
 
-BORDER_TYPES = {0: "nil", 1: "single", 3: "dotted", 8: "double"}
+# hwp-cli BorderLine.line_type → Word 테두리. Word에 같은 모양이 있는 종류만 옮긴다.
+# 긴 파선(6)·원형 점선(7)·입체선(14·15)은 근사가 필요해 계속 거부한다.
+BORDER_TYPES = {0: "nil", 1: "single", 2: "dashed", 3: "dotted", 4: "dotDash", 5: "dotDotDash",
+                8: "double", 9: "thinThickSmallGap", 10: "thickThinSmallGap", 11: "thinThickThinSmallGap",
+                12: "wave", 13: "doubleWave"}
 
 
 def column_widths(table: dict) -> list[int]:
@@ -165,7 +169,9 @@ class HwpDocxPostProcessor:
         for name in ("top", "left", "bottom", "right"):
             side = sides[name]
             if side["line_type"] not in BORDER_TYPES:
-                raise DomainError("UNSUPPORTED_FEATURE", "현재 선 없음·실선·점선·이중선 표 테두리를 지원합니다.")
+                raise DomainError("UNSUPPORTED_FEATURE", "이 표 테두리 선 종류(긴 파선·원형 점선·입체선 등)는 아직 지원하지 않습니다.",
+                                  details={"features": [f'border_line_type_{side["line_type"]}'], "feature_labels": ["표 테두리 선 종류"]},
+                                  suggestion="감지된 미지원 요소: 표 테두리 선 종류. 원본에서 해당 표 테두리를 실선·파선·점선 등으로 바꾸면 변환할 수 있습니다.")
             continuing = (name == "top" and row > cell["row"]) or (name == "bottom" and row < cell["row"] + cell["row_span"] - 1)
             border = OxmlElement("w:" + name)
             border.set(qn("w:val"), "nil" if continuing else BORDER_TYPES[side["line_type"]])

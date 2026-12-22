@@ -1,6 +1,6 @@
 {
   "name": "pdfdocx-local-runner",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Python 서버 실행용 스크립트만 제공합니다. npm 의존성은 없습니다.",
   "scripts": {

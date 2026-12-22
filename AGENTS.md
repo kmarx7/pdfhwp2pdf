@@ -2,7 +2,7 @@
 
 ## 목적과 현재 단계
 
-PDF·HWP·HWPX를 실제로 편집 가능한 DOCX로 변환한다. 본문 페이지 전체를 이미지로 삽입하는 방식과 숨은 텍스트로 편집 가능성을 가장하는 방식은 금지한다. PDF MVP와 사용자 후속 요청에 따른 HWP 5 → DOCX 베타, HWP 5 → PDF 베타(v0.5.0)를 구현했다. 실제 Word 편집·실문서 품질 관문은 미완료다. 현재 구현 상태는 [README.md](README.md), [docs/PROJECT_HISTORY.md](docs/PROJECT_HISTORY.md), [docs/HWP_PDF_REPORT.md](docs/HWP_PDF_REPORT.md)를 우선 확인한다. 이전 단계는 [docs/STAGE2_REPORT.md](docs/STAGE2_REPORT.md), [docs/HWP_REPORT.md](docs/HWP_REPORT.md)를 참고한다. HWPX는 현재 구현하지 않았다.
+PDF·HWP·HWPX를 실제로 편집 가능한 DOCX로 변환한다. 본문 페이지 전체를 이미지로 삽입하는 방식과 숨은 텍스트로 편집 가능성을 가장하는 방식은 금지한다. PDF MVP와 사용자 후속 요청에 따른 HWP 5 → DOCX 베타, HWP 5 → PDF 베타(v0.5.0), HWPX 입력(v0.6.0)을 구현했다. 실제 Word 편집·실문서 품질 관문은 미완료다. 현재 구현 상태는 [README.md](README.md), [docs/PROJECT_HISTORY.md](docs/PROJECT_HISTORY.md), [docs/HWP_PDF_REPORT.md](docs/HWP_PDF_REPORT.md)를 우선 확인한다. 이전 단계는 [docs/STAGE2_REPORT.md](docs/STAGE2_REPORT.md), [docs/HWP_REPORT.md](docs/HWP_REPORT.md)를 참고한다. HWPX는 [docs/HWPX_REPORT.md](docs/HWPX_REPORT.md)를 따른다. 같은 hwp-cli IR로 HWP 경로를 재사용하고 `services/hwpx_container.py`가 컨테이너를 먼저 검사한다. 고정 엔진은 HWPX 테두리 WAVE·입체선을 실선으로 읽으므로 `unread_border_types` 검사를 제거하지 않는다.
 
 ## Git 작업 방식
 
@@ -56,7 +56,7 @@ PDF·HWP·HWPX를 실제로 편집 가능한 DOCX로 변환한다. 본문 페이
 - 후속 사용자 평가는 `native-embedded` 후보가 원본과 비슷하게 잘 나왔다는 것이다. 후속 개선은 이 한글 뷰어 PDF 경유 + 글꼴 포함 후보를 기준으로 우선한다. 현재 Word 18쪽/원본 16쪽, 약 52MB이며 앱의 자동 HWP 경로에는 아직 연결되지 않았다. 사용자의 긍정 평가를 전체 후보 일괄 실패라는 이전 판단으로 덮어쓰지 않는다.
 - 2026-10-25 단계 마무리 상태는 `docs/HANDOFF.md`를 우선 확인한다. `feat/native-pdf-docx-workflow`에서 선호 경로를 `scripts/convert_reference_pdf.py`와 로컬 글꼴 포함 모듈로 정식화했다. 전체 97개 테스트 통과, 실제 기준 후보와 본문 XML·글꼴 연결 데이터 동일함을 확인했다. PDF 출력은 수동, 후속 처리는 CLI이며 웹앱 자동 HWP 경로는 아니다. 글꼴 플래그 거부와 기존 출력/원본 보존을 유지한다.
 
-- 2026-11-23 최신 결과는 185 passed, 6 warnings다.
+- 2026-12-22 최신 결과는 211 passed다(v0.6.0 HWPX, 이전 2026-11-23은 185 passed, 6 warnings).
 - HWP 칸 높이를 Word 최소 행 높이로 그대로 쓰면 내용을 지워도 칸이 줄지 않아 편집할 수 없다. 빈 공간이 큰 행은 `hwp_layout.blank_space`가 최소 높이 대신 삭제 가능한 빈 줄(공간의 70%)로 바꾸고, 원본에서 새 쪽이던 다음 표에 쪽 나누기를 둔다. 70%를 100%로 올리면 Word에서 쪽이 넘친다(12 → 15쪽).
 - HWP 내어쓰기(음수 indent)는 첫 줄을 왼쪽 여백에 두고 둘째 줄부터 들인다. Word `hanging`만 쓰면 첫 줄이 표 칸 왼쪽 밖으로 나가 잘리므로 `left`에 내어쓰기 폭을 더한다(`hwp_layout.indentation`).
 - HWP 셀은 LIST_HEADER `0x10000`(안 여백 지정)일 때만 자기 여백을 쓰고, 아니면 표의 `inner_margins`를 쓴다(`effective_cell_margins`). 셀 여백 0을 그대로 쓰면 글자가 칸 테두리에 붙는다.

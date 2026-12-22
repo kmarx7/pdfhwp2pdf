@@ -1,12 +1,14 @@
-# 문서잇 · PDF·HWP → Word / HWP → PDF
+# 문서잇 · PDF·HWP·HWPX → Word / HWP·HWPX → PDF
 
 지금까지의 요청·구현·검증·남은 제한은 [프로젝트 대화·개발 기록](docs/PROJECT_HISTORY.md)에 정리했습니다.
 
 텍스트 기반 PDF와 HWP 5 문서를 편집 가능한 Word 문서로 변환하는 한국어 웹앱입니다. HWP 5 → PDF 베타도 제공합니다. PDF 페이지를 이미지로 만들어 Word에 삽입하지 않습니다. 업로드부터 변환·검증·다운로드까지 로컬 컴퓨터에서 처리합니다.
 
+**2026-12-22 v0.6.0:** **HWPX**(한컴오피스·Polaris Office 저장본)를 HWP와 같은 방식으로 Word·PDF로 변환합니다. 컨테이너 검사(ZIP 폭탄·경로 조작·암호화)를 추가했고, 실제 문서를 막던 파선 표 테두리와 HWP → PDF의 빈 쪽 오판정 등 버그를 고쳤습니다. 실제 HWPX의 Word 화면 품질은 미검증입니다. [HWPX 보고서](docs/HWPX_REPORT.md)
+
 **2026-10-27 v0.5.0:** 화면에 **HWP → PDF**를 추가했습니다. 파일 선택 → **PDF로 변환하기** → **PDF 파일 다운로드** 순서로 사용합니다. 기준 PDF 없이 고정 `hwp-cli 1.3.1` 엔진으로 출력하며, 한글 뷰어의 PDF 인쇄와 다른 경로입니다. 원본 배치 보존은 보장하지 않습니다. [지원 범위·126개 테스트](docs/HWP_PDF_REPORT.md)
 
-**현재 상태: PDF MVP + HWP 5 베타 구현.** HWPX·OCR은 구현하지 않았습니다. 복잡한 실무 문서 품질과 실제 Microsoft Word 앱의 편집·렌더링은 미검증입니다. 따라서 엔진 상태는 `experimental`로 표시합니다.
+**현재 상태: PDF MVP + HWP 5·HWPX 베타 구현.** OCR은 구현하지 않았습니다. 복잡한 실무 문서 품질과 실제 Microsoft Word 앱의 편집·렌더링은 미검증입니다. 따라서 엔진 상태는 `experimental`로 표시합니다.
 
 **2026-10-25 v0.4.0:** HWP 웹 기본 모드를 사용자 선호 **native-embedded** 경로로 연결했습니다. 한글에서 전체 출력한 기준 PDF → pdf2docx → 로컬 글꼴 포함 순서입니다. 같은 HWP에 등록된 기준 PDF가 있으면 HWP만 올려 사용할 수 있고, 없으면 기준 PDF를 함께 선택합니다. PDF 출력 자체는 수동입니다. [웹 경로 및 실제 검증](docs/NATIVE_WEB_REPORT.md)
 

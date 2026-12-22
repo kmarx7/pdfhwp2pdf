@@ -35,12 +35,13 @@ def run(workspace: Path, max_pages: int, emit) -> None:
     mode = json.loads((workspace / "meta.json").read_text()).get("mode", "balanced")
     options = ConversionOptions(mode=mode)
     inputs = list((workspace / "input").iterdir())
-    sources = [path for path in inputs if path.name in {"source.pdf", "source.hwp"}]
+    sources = [path for path in inputs if path.name in {"source.pdf", "source.hwp", "source.hwpx"}]
     if len(sources) != 1:
         raise DomainError("INVALID_DOCUMENT", "작업 입력 파일을 확인하지 못했습니다.", 400)
     source = sources[0]
     expected = {source.name}
-    if mode == "native_embedded" and source.suffix == ".hwp":
+    hwp_family = source.suffix in {".hwp", ".hwpx"}
+    if mode == "native_embedded" and hwp_family:
         expected.add("reference.pdf")
     if {path.name for path in inputs} != expected or any(path.is_symlink() or not path.is_file() for path in inputs):
         raise DomainError("INVALID_DOCUMENT", "작업 입력 구성이나 경로가 올바르지 않습니다.", 400)
@@ -50,7 +51,7 @@ def run(workspace: Path, max_pages: int, emit) -> None:
     reference_coverage = None
     conversion_source = source
     if mode == "native_embedded":
-        if source.suffix == ".hwp":
+        if hwp_family:
             from app.services.hwp_analyzer import HwpAnalyzer
             from app.services.native_validation import validate_reference_text
             original = HwpAnalyzer().analyze(source, workspace / "work", emit)
@@ -62,7 +63,7 @@ def run(workspace: Path, max_pages: int, emit) -> None:
             analysis = DocumentAnalyzer().analyze(source, max_pages)
         settings = json.loads((workspace / "work/native-options.json").read_text())
         analysis.engine_data["native_font_dirs"] = settings["font_dirs"]
-    elif source.suffix == ".hwp":
+    elif hwp_family:
         from app.services.hwp_analyzer import HwpAnalyzer
         analysis = HwpAnalyzer().analyze(source, workspace / "work", emit)
     else:

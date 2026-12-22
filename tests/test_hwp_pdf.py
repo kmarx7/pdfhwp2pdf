@@ -96,3 +96,23 @@ def test_pdf_result_survives_server_restart(tmp_path, hwp_samples):
         restored = client.get(job["links"]["self"]).json()
         assert restored["state"] == "succeeded" and restored["output_format"] == "pdf"
         assert client.get(restored["links"]["download"]).content.startswith(b"%PDF-")
+
+
+def test_pdf_validator_accepts_engine_blank_pages_with_warning(tmp_path):
+    """엔진이 만든 빈 쪽·작은 이미지만 있는 쪽은 OCR 필요(스캔)로 오인하지 않는다."""
+    path = tmp_path / "blank-pages.pdf"
+    with pymupdf.open() as pdf:
+        pdf.new_page().insert_text((72, 72), "Hello World")
+        pdf.new_page()
+        image_page = pdf.new_page()
+        pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 4, 4), False)
+        pixmap.clear_with(128)
+        image_page.insert_image(pymupdf.Rect(10, 10, 20, 20), pixmap=pixmap)
+        pdf.save(path)
+    analysis = DocumentAnalysis(None, [], ["Hello World"], [], format="hwp")
+    report = PdfQualityValidator().validate(path, analysis, 100)
+    assert report["metrics"]["output_page_count"]["value"] == 3
+    assert report["metrics"]["output_blank_page_count"]["value"] == 2
+    assert any("글자가 없는 쪽이 2개" in warning for warning in analysis.warnings)
+    with pytest.raises(DomainError, match="PAGE_LIMIT_EXCEEDED"):
+        PdfQualityValidator().validate(path, analysis, 2)
