@@ -52,7 +52,7 @@ async function updateReferenceStatus({ fallbackToDraft = false } = {}) {
     $("reference-status").textContent = "선택한 기준 PDF의 전체 페이지를 사용합니다. 원본 HWP의 본문과 대조합니다.";
     return;
   }
-  $("reference-status").textContent = "이 HWP에 등록된 기준 PDF가 있는지 확인하고 있어요.";
+  $("reference-status").textContent = "이 문서에 등록된 기준 PDF가 있는지 확인하고 있어요.";
   referenceCached = false;
   referenceChecking = true;
   setBusy(busy);
@@ -81,7 +81,7 @@ function useDraftForMissingReference(reason) {
   autoDraft = true;
   $("auto-draft-reason").textContent = reason === "unchecked"
     ? "등록된 기준 PDF를 확인하지 못해 편집용 초안 방식을 골랐어요."
-    : "이 HWP에 등록된 기준 PDF가 없어 편집용 초안 방식을 골랐어요.";
+    : "이 문서에 등록된 기준 PDF가 없어 편집용 초안 방식을 골랐어요.";
   applyFormat(selectedFormat);
 }
 
@@ -100,33 +100,11 @@ function applyFormat(format) {
   $("hwp-pdf-format").setAttribute("aria-pressed", String(format === "hwp" && outputPdf));
   $("paper-format").textContent = name;
   $("selected-format").textContent = name;
-  $("source-format").textContent = name;
-  $("source-format").classList.toggle("hwp-label", format === "hwp");
-  $("format-flow").setAttribute("aria-label", `${name}에서 ${outputPdf ? "PDF" : "DOCX"}로 변환`);
-  $("target-format").textContent = outputPdf ? "PDF" : "DOCX";
-  $("target-format").className = `format-label ${outputPdf ? "pdf-label" : "word-label"}`;
-  $("target-description").textContent = outputPdf ? "PDF 문서" : "편집 가능한 Word";
   $("convert-label").textContent = outputPdf ? "PDF로 변환하기" : "Word로 변환하기";
   $("drop-title").textContent = `${sourceTitle(format)} 파일을 여기에 놓으세요`;
-  $("upload-limit").textContent = format === "hwp" ? "HWP 5 · HWPX · 최대 30 MiB · 실험 기능" : "PDF · 최대 30 MiB · 100페이지";
-  $("mode-title").textContent = format === "hwp" ? "편집용 초안 변환" : "균형 있게 변환";
-  $("mode-description").textContent = format === "hwp" ? "텍스트와 표를 편집할 수 있어요. 원본 배치 보존은 아직 미완성이에요." : "문단과 표의 구조, 원본 배치를 함께 고려해요.";
-  $("mode-heading").hidden = outputPdf;
-  $("balanced-mode-option").hidden = outputPdf;
-  $("pdf-mode-note").hidden = !outputPdf;
-  $("native-mode-option").hidden = outputPdf || (!nativeAvailable && format !== "hwp");
+  $("upload-limit").textContent = outputPdf ? "HWP 5 · HWPX → PDF · 최대 30 MiB · 실험 기능" : format === "hwp" ? "HWP 5 · HWPX · 최대 30 MiB · 실험 기능" : "텍스트 PDF · 최대 30 MiB · 100페이지";
   $("native-mode").checked = mode() === "native_embedded";
   $("balanced-mode").checked = mode() === "balanced";
-  const notes = outputPdf
-    ? ["HWP 5·HWPX 파일을 PDF로 바로 변환해요. 기준 PDF 첨부는 필요 없어요.", "한글 뷰어 출력과 다른 엔진을 사용해 글꼴·표·쪽 나눔이 달라질 수 있어요.", "본문 문자 포함률과 이미지 존재를 검사하고 누락을 감지하면 실패해요.", "암호·배포용 문서와 기존 미지원 요소는 지원하지 않아요."]
-    : mode() === "native_embedded"
-    ? ["native-embedded와 같은 PDF 기준 변환·글꼴 포함 경로예요.", "HWP는 같은 문서의 전체 출력 PDF가 필요해요. 등록되어 있으면 자동으로 사용해요.", "원본 HWP와 기준 PDF의 본문을 대조하고, 기준 PDF 전체 페이지를 변환해요.", "글꼴 포함으로 파일이 커질 수 있고 Word 페이지 수는 달라질 수 있어요."]
-    : format === "hwp"
-    ? ["HWP 직접 변환은 편집용 초안을 만들어요. 원본 레이아웃 보존은 아직 미완성이에요.", "글꼴·줄바꿈·페이지 수가 크게 달라질 수 있어요.", "기본 쪽 번호를 지원해요. Word에서 필드를 업데이트해 주세요.", "암호·배포용 문서는 지원하지 않아요. HWPX는 HWP와 같은 방식으로 변환해요.", "머리말·수식·도형 등 미지원 요소가 있으면 중단해요."]
-    : ["텍스트 기반 PDF를 지원해요.", "스캔 PDF와 암호화된 PDF는 지원하지 않아요.", "복잡한 표와 다단 편집은 결과 확인이 필요해요."];
-  $("conversion-notes").replaceChildren(...notes.map((text) => {
-    const li = document.createElement("li"); li.textContent = text; return li;
-  }));
   updateEngineNotice();
 }
 
@@ -137,6 +115,8 @@ function updateEngineNotice() {
   const blocked = needsReference && !referenceChecking && !busy && currentJob?.state !== "succeeded";
   const draftChosen = autoDraft && Boolean(file) && engineReady && selectedFormat === "hwp" && mode() === "balanced" && !busy && !currentJob;
   $("reference-blocker").hidden = !blocked;
+  // 두 방식이 모두 가능한 HWP·HWPX → Word에서만, 변환 전·중이 아닐 때 작게 보여 준다.
+  $("mode-choice").hidden = !file || selectedFormat !== "hwp" || selectedOutput === "pdf" || !nativeAvailable || busy || currentJob?.state === "succeeded";
   $("auto-draft-notice").hidden = !draftChosen;
   $("engine-notice").hidden = blocked || draftChosen;
   // 막힌 이유와 같은 내용을 두 곳에 보이지 않게, 기준 PDF가 없을 때는 버튼 아래 안내만 남긴다.
@@ -146,7 +126,7 @@ function updateEngineNotice() {
     : !file
     ? `${sourceTitle(selectedFormat)} 파일을 먼저 선택해 주세요.`
     : needsReference
-    ? "이 HWP에 등록된 기준 PDF가 있는지 확인하고 있어요."
+    ? "이 문서에 등록된 기준 PDF가 있는지 확인하고 있어요."
     : `${name} 파일을 확인했어요. 변환을 시작해 보세요.`;
 }
 
@@ -324,11 +304,16 @@ async function poll(id, token) {
       $("download-button").href = job.links.download;
       $("download-button").download = job.download_filename;
       $("download-label").textContent = outputPdf ? "PDF 파일 다운로드" : "Word 파일 다운로드";
+      $("open-file-label").textContent = outputPdf ? "PDF 파일 열기" : "Word 파일 열기";
       $("result-actions").hidden = false;
       $("reset-button").hidden = true;
-      $("engine-notice").textContent = "다운로드 후 중요한 내용과 서식을 확인해 주세요.";
-      $("expiry").textContent = `${new Date(job.expires_at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}까지 다운로드할 수 있어요. 결과 파일명: ${job.download_filename}`;
+      $("engine-notice").textContent = "파일을 열어 중요한 내용과 서식을 확인해 주세요.";
+      $("expiry").textContent = `${new Date(job.expires_at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}까지 다시 받을 수 있어요. 결과 파일명: ${job.download_filename}`;
       $("expiry").hidden = false;
+      // 로컬 macOS에서는 다운로드 폴더에 바로 저장하고 파일 열기를 제공한다. 그 밖에는 브라우저 다운로드.
+      if (canOpenDownloads && job.saved_filename) showSaved(job.saved_filename);
+      else if (canOpenDownloads) saveResult(job, token);
+      else showDownloadOnly();
       $("warnings").replaceChildren(...job.warnings.map((text) => {
         const li = document.createElement("li"); li.textContent = text; return li;
       }));
@@ -494,6 +479,60 @@ $("download-button").addEventListener("click", async (event) => {
     $("download-notice").hidden = false;
   } catch (error) { showError(error); }
 });
+
+function showDownloadOnly(message = "") {
+  $("open-file-button").hidden = true;
+  $("show-in-folder-button").hidden = true;
+  $("download-button").hidden = false;
+  $("download-notice").textContent = message;
+  $("download-notice").hidden = !message;
+}
+
+function showSaved(filename) {
+  $("download-button").hidden = true;
+  $("open-downloads-button").hidden = true;
+  $("open-file-button").hidden = false;
+  $("show-in-folder-button").hidden = false;
+  $("download-notice").textContent = `다운로드 폴더에 저장했어요: ${filename}`;
+  $("download-notice").hidden = false;
+  // 이미 저장했으므로 '언제까지 다시 받을 수 있다'는 안내는 숨긴다.
+  $("expiry").hidden = true;
+  $("open-file-button").focus();
+}
+
+async function saveResult(job, token) {
+  $("download-button").hidden = true;
+  $("open-file-button").hidden = true;
+  $("show-in-folder-button").hidden = true;
+  $("download-notice").textContent = "다운로드 폴더에 저장하고 있어요.";
+  $("download-notice").hidden = false;
+  try {
+    const result = await (await request(`${job.links.self}/save`, { method: "POST", headers: { "X-CSRF-Token": csrf } })).json();
+    if (token !== generation || job.job_id !== jobId) return;
+    currentJob = { ...currentJob, saved_filename: result.filename };
+    showSaved(result.filename);
+  } catch (error) {
+    if (token !== generation) return;
+    showDownloadOnly(`${error.message} 아래 버튼으로 직접 받을 수 있어요.`);
+  }
+}
+
+async function openSaved(action) {
+  if (!currentJob) return;
+  const token = generation;
+  const buttons = [$("open-file-button"), $("show-in-folder-button")];
+  buttons.forEach((button) => { button.disabled = true; });
+  try {
+    await request(`${currentJob.links.self}/${action}`, { method: "POST", headers: { "X-CSRF-Token": csrf } });
+  } catch (error) {
+    if (token !== generation) return;
+    // 옮기거나 지운 파일은 다시 받을 수 있게 다운로드 버튼을 함께 보여 준다.
+    $("download-button").hidden = false;
+    $("download-notice").textContent = `${error.message} ${error.info?.suggestion || ""}`.trim();
+  } finally { buttons.forEach((button) => { button.disabled = false; }); }
+}
+$("open-file-button").addEventListener("click", () => openSaved("open-file"));
+$("show-in-folder-button").addEventListener("click", () => openSaved("show-in-folder"));
 
 $("open-downloads-button").addEventListener("click", async () => {
   const token = generation;

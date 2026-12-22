@@ -250,6 +250,8 @@ class JobService:
         return {key: job[key] for key in ("job_id", "state", "stage", "format", "mode", "size_bytes", "engine", "warnings", "error")} | {
             "output_format": job.get("output_format", "docx"),
             "download_filename": job_download_filename(job),
+            # 다운로드 폴더에 저장한 파일 이름만 알린다. 전체 경로는 응답에 넣지 않는다.
+            "saved_filename": Path(job["saved_path"]).name if job.get("saved_path") else None,
             "progress": {"fraction": None, "completed_pages": job["pages"] if job["state"] == "succeeded" else None,
                          "total_pages": job["pages"]},
             "created_at": timestamp(job["created_at"]), "expires_at": timestamp(job.get("expires_at")),
